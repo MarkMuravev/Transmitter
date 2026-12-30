@@ -9,8 +9,12 @@ if (!config.keys.length) {
 }
 
 if (!config.tlsKey || !config.tlsCert) {
-    console.error('Не найдены сертификаты TLS (certs/key.pem, certs/cert.pem). Запустите: npm run gen-certs');
+    console.error(`Не найдены сертификаты TLS (${config.tlsKeyFile}, ${config.tlsCertFile}) и их автогенерация отключена (TLS_AUTO_GENERATE=false).`);
     process.exit(1);
+}
+
+if (config.tlsCertGenerated) {
+    console.log(`[Transmitter] TLS-сертификаты отсутствовали — создан самоподписанный сертификат: ${config.tlsCertFile} (ключ: ${config.tlsKeyFile})`);
 }
 
 const server = await createTransmitter(config);

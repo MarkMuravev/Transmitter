@@ -1,10 +1,15 @@
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { ensureCertificates } from './server/certs.js';
 
 const optionalPort = (value) => {
     if (value == null || String(value).trim() === '') return null;
     return Number(value);
+};
+
+const boolValue = (value, fallback) => {
+    if (value == null || String(value).trim() === '') return fallback;
+    return !['false', '0', 'no', 'off'].includes(String(value).trim().toLowerCase());
 };
 
 export function loadConfig(env = process.env, cwd = process.cwd()) {
@@ -16,6 +21,14 @@ export function loadConfig(env = process.env, cwd = process.cwd()) {
 
     const keyPath = path.resolve(cwd, env.TLS_KEY_FILE || 'certs/key.pem');
     const certPath = path.resolve(cwd, env.TLS_CERT_FILE || 'certs/cert.pem');
+    const extraSans = String(env.TLS_EXTRA_SANS || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const certs = ensureCertificates({
+        keyPath,
+        certPath,
+        autoGenerate: boolValue(env.TLS_AUTO_GENERATE, true),
+        commonName: os.hostname() || 'localhost',
+        extraSans: [os.hostname(), ...extraSans].filter(Boolean),
+    });
 
     const clusterSecret = String(env.CLUSTER_SECRET || '').trim();
     const clusterPeers = String(env.CLUSTER_PEERS || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -27,8 +40,11 @@ export function loadConfig(env = process.env, cwd = process.cwd()) {
         mqttPort: optionalPort(env.MQTT_PORT),
         wsPort: optionalPort(env.WS_PORT),
         healthPort: optionalPort(env.HEALTH_PORT ?? '8081'),
-        tlsKey: fs.existsSync(keyPath) ? fs.readFileSync(keyPath) : null,
-        tlsCert: fs.existsSync(certPath) ? fs.readFileSync(certPath) : null,
+        tlsKey: certs.key,
+        tlsCert: certs.cert,
+        tlsKeyFile: certs.keyPath,
+        tlsCertFile: certs.certPath,
+        tlsCertGenerated: certs.generated,
         keys: Array.from(new Set([...(masterKey ? [masterKey] : []), ...extraKeys])),
         maxPayloadBytes: Number(env.MAX_PAYLOAD_BYTES || 512 * 1024),
         cluster: clusterEnabled ? {

@@ -12,12 +12,12 @@
     },
     "dependencies": {
         "aedes": "^2.2.1",
+        "selfsigned": "^2.4.1",
         "websocket-stream": "^5.5.2",
         "ws": "^8.18.0"
     },
     "devDependencies": {
         "emitter-io": "^1.39.0",
-        "mqtt5": "npm:mqtt@^5.0.0",
-        "selfsigned": "^2.4.1"
+        "mqtt5": "npm:mqtt@^5.0.0"
     }
 }
