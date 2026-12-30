@@ -1,0 +1,23 @@
+{
+    "name": "transmitter",
+    "version": "0.1.0",
+    "description": "Собственный MQTT-брокер на Aedes с drop-in совместимостью с протоколом emitter.io",
+    "private": true,
+    "type": "module",
+    "main": "src/index.js",
+    "scripts": {
+        "start": "node src/index.js",
+        "gen-certs": "node scripts/generate-certs.js",
+        "test": "node --test"
+    },
+    "dependencies": {
+        "aedes": "^2.2.1",
+        "websocket-stream": "^5.5.2",
+        "ws": "^8.18.0"
+    },
+    "devDependencies": {
+        "emitter-io": "^1.39.0",
+        "mqtt5": "npm:mqtt@^5.0.0",
+        "selfsigned": "^2.4.1"
+    }
+}
