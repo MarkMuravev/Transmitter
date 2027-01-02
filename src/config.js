@@ -47,6 +47,21 @@ export function loadConfig(env = process.env, cwd = process.cwd()) {
         tlsCertGenerated: certs.generated,
         keys: Array.from(new Set([...(masterKey ? [masterKey] : []), ...extraKeys])),
         maxPayloadBytes: Number(env.MAX_PAYLOAD_BYTES || 512 * 1024),
+        legacyKeyEnabled: boolValue(env.LEGACY_KEY_ENABLED, true),
+        roleKeySecret: String(env.ROLE_KEY_SECRET || '').trim() || null,
+        rateLimit: {
+            enabled: boolValue(env.RATE_LIMIT_ENABLED, true),
+            ratePerSec: Number(env.RATE_LIMIT_PER_SEC || 300),
+            burst: Number(env.RATE_LIMIT_BURST || 600),
+        },
+        watchdog: {
+            enabled: boolValue(env.WATCHDOG_ENABLED, true),
+            intervalMs: Number(env.WATCHDOG_INTERVAL_MS || 10000),
+            probeTimeoutMs: Number(env.WATCHDOG_PROBE_TIMEOUT_MS || 5000),
+            maxFailures: Number(env.WATCHDOG_MAX_FAILURES || 3),
+            maxEventLoopLagMs: Number(env.WATCHDOG_MAX_EVENT_LOOP_LAG_MS || 15000),
+            notifySocket: env.TRANSMITTER_NOTIFY_SOCKET || env.NOTIFY_SOCKET || '',
+        },
         cluster: clusterEnabled ? {
             nodeId: env.NODE_ID || os.hostname(),
             secret: clusterSecret,

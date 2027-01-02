@@ -1,4 +1,5 @@
 import { normalizeChannel, parseKeyTopic } from '../protocol/topic.js';
+import { createRateLimiter } from '../security/rateLimit.js';
 
 function pushToClient(client, topic, body) {
     if (!client || client.closed || client._disconnectSent) return;
@@ -12,8 +13,14 @@ function pushToClient(client, topic, body) {
     }, () => {});
 }
 
-export function attachEmitterCompat(broker, { keys, maxPayloadBytes = 1024 * 1024, cluster = null } = {}) {
+export function attachEmitterCompat(broker, { keys = [], maxPayloadBytes = 1024 * 1024, cluster = null, keyAuthorizer = null, rateLimit = {} } = {}) {
     const validKeys = new Set(keys);
+    const checkKey = typeof keyAuthorizer === 'function'
+        ? keyAuthorizer
+        : (key) => validKeys.has(key);
+    const limiter = createRateLimiter(rateLimit);
+    let rateLimitedDropped = 0;
+    let unauthorizedPublishDropped = 0;
     const basePublish = broker.publish.bind(broker);
     const prevAuthorizePublish = broker.authorizePublish;
     const prevAuthorizeSubscribe = broker.authorizeSubscribe;
@@ -88,7 +95,7 @@ export function attachEmitterCompat(broker, { keys, maxPayloadBytes = 1024 * 102
             if (err || granted === null || granted === false) return cb(err || null, null);
             const candidate = granted || sub;
             const parsed = parseKeyTopic(candidate.topic);
-            if (!parsed || !validKeys.has(parsed.key)) {
+            if (!parsed || !checkKey(parsed.key, parsed.channel, 'subscribe')) {
                 return cb(null, null);
             }
             recordOrigTopic(client, candidate.topic, parsed.channel);
@@ -131,6 +138,11 @@ export function attachEmitterCompat(broker, { keys, maxPayloadBytes = 1024 * 102
         }
         const finish = typeof done === 'function' ? done : () => {};
 
+        if (client && !packet._internalClean && !limiter.allow(client)) {
+            rateLimitedDropped++;
+            return finish(null, false);
+        }
+
         if (packet.topic === 'emitter/me/' || packet.topic === 'emitter/me') {
             if (client) {
                 pushToClient(client, 'emitter/me', {
@@ -150,8 +162,8 @@ export function attachEmitterCompat(broker, { keys, maxPayloadBytes = 1024 * 102
                 } catch {
                     req = null;
                 }
-                if (req && validKeys.has(req.key) && req.channel) {
-                    const channel = normalizeChannel(req.channel);
+                const channel = req && req.channel ? normalizeChannel(req.channel) : '';
+                if (req && channel && checkKey(req.key, channel, 'subscribe')) {
                     let bucket = watchers.get(channel);
                     if (!bucket) {
                         bucket = new Map();
@@ -198,7 +210,8 @@ export function attachEmitterCompat(broker, { keys, maxPayloadBytes = 1024 * 102
         }
 
         const parsed = parseKeyTopic(packet.topic);
-        if (!parsed || !validKeys.has(parsed.key)) {
+        if (!parsed || !checkKey(parsed.key, parsed.channel, 'publish')) {
+            if (parsed) unauthorizedPublishDropped++;
             return finish(null, false);
         }
 
@@ -297,6 +310,8 @@ export function attachEmitterCompat(broker, { keys, maxPayloadBytes = 1024 * 102
             clients: broker.connectedClients,
             watchedChannels: watchers.size,
             channelsWithSubs: channelSubs.size,
+            rateLimitedDropped,
+            unauthorizedPublishDropped,
         }),
         deliverClusterPublish: ({ topic, payload, skipClientId = null }) => {
             const cleanPacket = {
@@ -321,6 +336,7 @@ export function attachEmitterCompat(broker, { keys, maxPayloadBytes = 1024 * 102
             return out;
         },
         close: () => {
+            limiter.reset();
             watchers.clear();
             clientWatches.clear();
             channelSubs.clear();
